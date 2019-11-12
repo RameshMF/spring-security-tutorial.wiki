@@ -20,7 +20,7 @@ Copy below jsp-api maven dependency and paste in your project pom.xml file:
 ```
 # javax.servlet-api gradle dependency
 Copy below jsp-api gradle dependency and paste in your project build.gradle file:
-```
+```gradle
 // https://mvnrepository.com/artifact/javax.servlet/javax.servlet-api
 providedCompile group: 'javax.servlet', name: 'javax.servlet-api', version: '4.0.1'
 ```
