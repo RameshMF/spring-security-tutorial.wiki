@@ -153,7 +153,7 @@ This module includes all classes for JMS support.
 
 This module contains key abstractions taken from the Spring Integration project to serve as a foundation for message-based applications and adds support for STOMP messages.
 
-xml
+```xml
 <!-- https://mvnrepository.com/artifact/org.springframework/spring-messaging -->
 <dependency>
     <groupId>org.springframework</groupId>
