@@ -4,7 +4,7 @@ In this post, we will discuss the difference between Session.save() and Session.
 1. The main difference between Session.save() and Session.saveOrUpdate() method is that save() generates a new identifier and INSERT record into a database while Session.saveOrUpdate() can either INSERT or UPDATE based upon existence of a record. Clearly saveOrUpdate is more flexible in terms of use but it involves extra processing to find out whether a record already exists in the table or not.
 
 Session.save() method example: The below code uses Session.save() method to insert a new record into a database:
-``java
+```java
 public void saveExample(Student student) {
     Transaction transaction = null;
     try (Session session = HibernateJavaConfig.getSessionfactory().openSession()) {
@@ -70,5 +70,5 @@ Session.persist() method:
 ```java
 void org.hibernate.Session.saveOrUpdate(Object object)
 ```
-Video
+# Video
 The below video explained the difference between save and saveOrUpdate method in Hibernate with a coding example:
