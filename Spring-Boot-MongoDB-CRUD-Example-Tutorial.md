@@ -1,4 +1,4 @@
-In this tutorial, we will learn to integrate MongoDB with a Spring Boot Application and perform different CRUD operations (Create, Read, Update, and Delete operations) on the Product entity.
+In this tutorial, we will learn to integrate MongoDB with a Spring Boot Application and perform different CRUD operations (Create, Read, Update, and Delete operations) on the Employee entity.
 
 MongoDB is a document database with the scalability and flexibility that you want with the querying and indexing that you need. Read more about MongoDB at the [official website](https://www.mongodb.com/what-is-mongodb).
 
@@ -40,7 +40,7 @@ Let's define all the spring boot starter maven dependencies required to build th
         <!-- lookup parent from repository -->
     </parent>
     <groupId>net.springboot.javaguides</groupId>
-    <artifactId>springboot-mongodb-crud</artifactId>
+    <artifactId>springboot-mongodb-crud-example</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>springboot-thymeleaf-web-app</name>
     <description>Demo project for Spring Boot + Mongo DB CRUD Example
@@ -86,33 +86,37 @@ Spring Boot tries to auto-configure most of the stuff for you based on the depen
 
 Since we have added a spring-boot-starter-mongodb dependency, Spring Boot tries to build a connection with MongoDB by reading the database configuration from the application.properties file.
 
-Open application.properties file and add the following mongodb properties -
+Open application.properties file and add the following MongoDB properties -
 ```properties
 # MONGODB (MongoProperties)
-spring.data.mongodb.uri=mongodb://localhost:27017/ProductDB
+spring.data.mongodb.uri=mongodb://localhost:27017/EmployeeDB
 ```
 As per our configuration, Mongo DB is running locally at default port 27017. 
 
-Note that we need to create "ProductDB" database using following command:
+Note that we need to create "EmployeeDB" database using the following command:
 ```
-use ProductDB
+use EmployeeDB
 ```
-If the "ProductDB" database is not present in MongoDB then it will create a new one.
+If the "EmployeeDB" database is not present in MongoDB then it will create a new one.
 
-# Creating the Product Model
-Let’s now create the Product model which will be mapped to a Document in the MongoDB database. Create a new package model inside net.springboot.javaguides, and add a file Product.java inside the model package with the following contents -
+# Creating the Employee Model
+Let’s now create the Employee model which will be mapped to a Document in the MongoDB database. Create a new package model inside net.guides.springboot.crud, and add a file Employee.java inside the model package with the following contents -
 ```java
-package net.springboot.javaguides.model;
+package net.guides.springboot.crud.model;
 
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Size;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-@Document(collection = "ProductDB")
-public class Product {
+@Document(collection = "Employee")
+public class Employee {
+
+    @Transient
+    public static final String SEQUENCE_NAME = "users_sequence";
 
     @Id
     private long id;
@@ -120,8 +124,23 @@ public class Product {
     @NotBlank
     @Size(max = 100)
     @Indexed(unique = true)
-    private String name;
-    private String description;
+    private String firstName;
+    private String lastName;
+
+    @NotBlank
+    @Size(max = 100)
+    @Indexed(unique = true)
+    private String emailId;
+
+    public Employee() {
+
+    }
+
+    public Employee(String firstName, String lastName, String emailId) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.emailId = emailId;
+    }
 
     public long getId() {
         return id;
@@ -129,218 +148,309 @@ public class Product {
     public void setId(long id) {
         this.id = id;
     }
-    public String getName() {
-        return name;
+
+    public String getFirstName() {
+        return firstName;
     }
-    public void setName(String name) {
-        this.name = name;
+    public void setFirstName(String firstName) {
+        this.firstName = firstName;
     }
-    public String getDescription() {
-        return description;
+
+    public String getLastName() {
+        return lastName;
     }
-    public void setDescription(String description) {
-        this.description = description;
+    public void setLastName(String lastName) {
+        this.lastName = lastName;
+    }
+
+    public String getEmailId() {
+        return emailId;
+    }
+    public void setEmailId(String emailId) {
+        this.emailId = emailId;
+    }
+
+    @Override
+    public String toString() {
+        return "Employee [id=" + id + ", firstName=" + firstName + ", lastName=" + lastName + ", emailId=" + emailId +
+            "]";
     }
 }
 ```
-We have an annotated name with @Indexed annotation and marked it as unique. This creates a unique index on name field.
 
-Also, We make sure that the product’s name is not blank by annotating it with @NotBlank annotation.
-
-# Create a Spring Data Repository - ProductRepository.java
-Next, we need to create ProductRepository for accessing data from the database.
 ```java
-package net.springboot.javaguides.repository;
+package net.guides.springboot.crud.model;
+
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+
+@Document(collection = "database_sequences")
+public class DatabaseSequence {
+
+    @Id
+    private String id;
+
+    private long seq;
+
+    public DatabaseSequence() {}
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public long getSeq() {
+        return seq;
+    }
+
+    public void setSeq(long seq) {
+        this.seq = seq;
+    }
+}
+```
+We have an annotated firstName and emailId with @Indexed annotation and marked it as unique. This creates a unique index on firstName and emailId fields.
+
+
+# Create a Spring Data Repository - EmployeeRepository.java
+Next, we need to create EmployeeRepository for accessing data from the database.
+```java
+package net.guides.springboot.crud.repository;
 
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.stereotype.Repository;
 
-import net.springboot.javaguides.model.Product;
+import net.guides.springboot.crud.model.Employee;
 
-public interface ProductRepository extends MongoRepository < Product, Long > {
+@Repository
+public interface EmployeeRepository extends MongoRepository<Employee, Long>{
 
 }
+
 ```
-# Service Layer (uses repository)
-The service layer is optional – still recommended to perform additional business logic if any. Generally, we will connect with the repository here for crud operations.
-
-## ProductService.java
+# SequenceGeneratorService - Auto-Generate Sequenece
 ```java
-package net.springboot.javaguides.service;
+package net.guides.springboot.crud.service;
 
-import java.util.List;
+import static org.springframework.data.mongodb.core.FindAndModifyOptions.options;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
 
-import net.springboot.javaguides.model.Product;
-
-public interface ProductService {
-    Product createProduct(Product product);
-
-    Product updateProduct(Product product);
-
-    List < Product > getAllProduct();
-
-    Product getProductById(long productId);
-
-    void deleteProduct(long id);
-}
-```
-## ProductServiceImpl.java
-```java
-package net.springboot.javaguides.service;
-
-import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import net.springboot.javaguides.exception.ResourceNotFoundException;
-import net.springboot.javaguides.model.Product;
-import net.springboot.javaguides.repository.ProductRepository;
+import net.guides.springboot.crud.model.DatabaseSequence;
 
 @Service
-@Transactional
-public class ProductServiceImpl implements ProductService {
+public class SequenceGeneratorService {
 
+    private MongoOperations mongoOperations;
 
     @Autowired
-    private ProductRepository productRepository;
-
-
-    @Override
-    public Product createProduct(Product product) {
-        return productRepository.save(product);
+    public SequenceGeneratorService(MongoOperations mongoOperations) {
+        this.mongoOperations = mongoOperations;
     }
 
-    @Override
-    public Product updateProduct(Product product) {
-        Optional < Product > productDb = this.productRepository.findById(product.getId());
+    public long generateSequence(String seqName) {
 
-        if (productDb.isPresent()) {
-            Product productUpdate = productDb.get();
-            productUpdate.setId(product.getId());
-            productUpdate.setName(product.getName());
-            productUpdate.setDescription(product.getDescription());
-            productRepository.save(productUpdate);
-            return productUpdate;
-        } else {
-            throw new ResourceNotFoundException("Record not found with id : " + product.getId());
-        }
-    }
-
-    @Override
-    public List < Product > getAllProduct() {
-        return this.productRepository.findAll();
-    }
-
-    @Override
-    public Product getProductById(long productId) {
-
-        Optional < Product > productDb = this.productRepository.findById(productId);
-
-        if (productDb.isPresent()) {
-            return productDb.get();
-        } else {
-            throw new ResourceNotFoundException("Record not found with id : " + productId);
-        }
-    }
-
-    @Override
-    public void deleteProduct(long productId) {
-        Optional < Product > productDb = this.productRepository.findById(productId);
-
-        if (productDb.isPresent()) {
-            this.productRepository.delete(productDb.get());
-        } else {
-            throw new ResourceNotFoundException("Record not found with id : " + productId);
-        }
+        DatabaseSequence counter = mongoOperations.findAndModify(query(where("_id").is(seqName)),
+                new Update().inc("seq",1), options().returnNew(true).upsert(true),
+                DatabaseSequence.class);
+        return !Objects.isNull(counter) ? counter.getSeq() : 1;
 
     }
 }
-```
 
-# Creating the APIs - ProductController
-Finally, let’s create the APIs which will be exposed to the clients. Notice the usage of annotations @RestController, @RequestMapping, @GetMapping, @PostMapping, and @DeleteMapping to map various URIs to controller methods.
+```
+# Creating the APIs - EmployeeController
+Now, let’s create the APIs which will be exposed to the clients. Notice the usage of annotations @RestController, @RequestMapping, @GetMapping, @PostMapping, and @DeleteMapping to map various URIs to controller methods.
 
 ```java
-package net.springboot.javaguides.controller;
+package net.guides.springboot.crud.controller;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
+import javax.validation.Valid;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import net.springboot.javaguides.model.Product;
-import net.springboot.javaguides.service.ProductService;
+import net.guides.springboot.crud.exception.ResourceNotFoundException;
+import net.guides.springboot.crud.model.Employee;
+import net.guides.springboot.crud.repository.EmployeeRepository;
+import net.guides.springboot.crud.service.SequenceGeneratorService;
 
+//@CrossOrigin(origins = "http://localhost:4200")
 @RestController
-public class ProductController {
+@RequestMapping("/api/v1")
+public class EmployeeController {
+    @Autowired
+    private EmployeeRepository employeeRepository;
 
     @Autowired
-    private ProductService productService;
+    private SequenceGeneratorService sequenceGeneratorService;
 
-    @GetMapping("/products")
-    public ResponseEntity < List < Product >> getAllProduct() {
-        return ResponseEntity.ok().body(productService.getAllProduct());
+    @GetMapping("/employees")
+    public List < Employee > getAllEmployees() {
+        return employeeRepository.findAll();
     }
 
-    @GetMapping("/products/{id}")
-    public ResponseEntity < Product > getProductById(@PathVariable long id) {
-        return ResponseEntity.ok().body(productService.getProductById(id));
+    @GetMapping("/employees/{id}")
+    public ResponseEntity < Employee > getEmployeeById(@PathVariable(value = "id") Long employeeId)
+    throws ResourceNotFoundException {
+        Employee employee = employeeRepository.findById(employeeId)
+            .orElseThrow(() - > new ResourceNotFoundException("Employee not found for this id :: " + employeeId));
+        return ResponseEntity.ok().body(employee);
     }
 
-    @PostMapping("/products")
-    public ResponseEntity < Product > createProduct(@RequestBody Product product) {
-        return ResponseEntity.ok().body(this.productService.createProduct(product));
+    @PostMapping("/employees")
+    public Employee createEmployee(@Valid @RequestBody Employee employee) {
+        employee.setId(sequenceGeneratorService.generateSequence(Employee.SEQUENCE_NAME));
+        return employeeRepository.save(employee);
     }
 
-    @PutMapping("/products/{id}")
-    public ResponseEntity < Product > updateProduct(@PathVariable long id, @RequestBody Product product) {
-        product.setId(id);
-        return ResponseEntity.ok().body(this.productService.updateProduct(product));
+    @PutMapping("/employees/{id}")
+    public ResponseEntity < Employee > updateEmployee(@PathVariable(value = "id") Long employeeId,
+        @Valid @RequestBody Employee employeeDetails) throws ResourceNotFoundException {
+        Employee employee = employeeRepository.findById(employeeId)
+            .orElseThrow(() - > new ResourceNotFoundException("Employee not found for this id :: " + employeeId));
+
+        employee.setEmailId(employeeDetails.getEmailId());
+        employee.setLastName(employeeDetails.getLastName());
+        employee.setFirstName(employeeDetails.getFirstName());
+        final Employee updatedEmployee = employeeRepository.save(employee);
+        return ResponseEntity.ok(updatedEmployee);
     }
 
-    @DeleteMapping("/products/{id}")
-    public HttpStatus deleteProduct(@PathVariable long id) {
-        this.productService.deleteProduct(id);
-        return HttpStatus.OK;
+    @DeleteMapping("/employees/{id}")
+    public Map < String, Boolean > deleteEmployee(@PathVariable(value = "id") Long employeeId)
+    throws ResourceNotFoundException {
+        Employee employee = employeeRepository.findById(employeeId)
+            .orElseThrow(() - > new ResourceNotFoundException("Employee not found for this id :: " + employeeId));
+
+        employeeRepository.delete(employee);
+        Map < String, Boolean > response = new HashMap < > ();
+        response.put("deleted", Boolean.TRUE);
+        return response;
     }
 }
 ```
 
-## ResourceNotFoundException
-```java
-package net.springboot.javaguides.exception;
+#  Exception(Error) Handling for RESTful Services
+Spring Boot provides a good default implementation for exception handling for RESTful Services. Let’s quickly look at the default Exception Handling features provided by Spring Boot.
+## Resource Not Present
+Heres what happens when you fire a request to not resource found: http://localhost:8080/some-dummy-url
+```json
+{
+  "timestamp": 1512713804164,
+  "status": 404,
+  "error": "Not Found",
+  "message": "No message available",
+  "path": "/some-dummy-url"
+}
+```
+That's a cool error response. It contains all the details that are typically needed.
 
+In spring boot application, we can specify the Response Status for a specific exception along with the definition of the Exception with ‘@ResponseStatus’ annotation.
+
+## ResourceNotFoundException
+Lets create a ResourceNotFoundException.java class.
+```java
+
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-@ResponseStatus
-public class ResourceNotFoundException extends RuntimeException {
+@ResponseStatus(value = HttpStatus.NOT_FOUND)
+public class ResourceNotFoundException extends Exception{
 
-    private static final long serialVersionUID = 1 L;
+    private static final long serialVersionUID = 1L;
 
-    public ResourceNotFoundException(String message) {
+    public ResourceNotFoundException(String message){
         super(message);
     }
+}
+```
+## Customizing Error Response Structure
+Default error response provided by Spring Boot contains all the details that are typically needed.
+However, you might want to create a framework independent response structure for your organization. In that case, you can define a specific error response structure.
+Let’s define a simple error response bean.
+```java
 
-    public ResourceNotFoundException(String message, Throwable throwable) {
-        super(message, throwable);
+import java.util.Date;
+
+public class ErrorDetails {
+    private Date timestamp;
+    private String message;
+    private String details;
+
+    public ErrorDetails(Date timestamp, String message, String details) {
+        super();
+        this.timestamp = timestamp;
+        this.message = message;
+        this.details = details;
+    }
+
+    public Date getTimestamp() {
+        return timestamp;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    public String getDetails() {
+        return details;
+    }
+}
+```
+## GlobalExceptionHandler 
+To use ErrorDetails to return the error response, let’s create a GlobalExceptionHandler class annotated with @ControllerAdvice annotation. This class handles exception specific and global exceptions in a single place.
+```java
+
+import java.util.Date;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.WebRequest;
+
+@ControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<?> resourceNotFoundException(ResourceNotFoundException ex, WebRequest request) {
+    ErrorDetails errorDetails = new ErrorDetails(new Date(), ex.getMessage(), request.getDescription(false));
+        return new ResponseEntity<>(errorDetails, HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<?> globleExcpetionHandler(Exception ex, WebRequest request) {
+        ErrorDetails errorDetails = new ErrorDetails(new Date(), ex.getMessage(), request.getDescription(false));
+        return new ResponseEntity<>(errorDetails, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }
 ```
 # Running Spring boot application
 This spring boot application has an entry point Java class called Application.java with the public static void main(String[] args) method, which you can run to start the application.
 ```java
-package net.springboot.javaguides;
-
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
